@@ -85,7 +85,6 @@ def display_notes(lines):
 # Main
 if uploaded_files:
     for file in uploaded_files:
-        st.subheader(f"📄 {file.name}")
         content = file.read().decode("utf-8")
         lines = content.splitlines()
 
