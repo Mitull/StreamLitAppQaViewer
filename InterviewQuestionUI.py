@@ -1,6 +1,6 @@
 import streamlit as st
 
-st.set_page_config(page_title="Interview Q&A Viewer", layout="wide")
+st.set_page_config(page_title="Interview & Notes Viewer", layout="wide")
 
 # Custom CSS
 st.markdown("""
@@ -39,7 +39,7 @@ with st.sidebar:
     st.markdown("---")
     st.info("Collapse this sidebar for a wider view →")
 
-st.title("💬 Interview Q&A Explorer")
+st.title("💬 Interview & Notes Explorer")
 
 # Utility
 def is_code_line(line: str) -> bool:
@@ -49,19 +49,38 @@ def is_code_line(line: str) -> bool:
     ]
     return any(line.strip().startswith(kw) for kw in code_keywords)
 
-def render_block(text: str):
-    """Render text or code block"""
-    if is_code_line(text):
-        st.code(text, language="csharp")
-    else:
-        st.markdown(text)
-
 def display_qa(question, answer):
     if question.strip().lower().startswith("no transcript"):
         st.warning("⚠️ No valid question provided in this section.")
     else:
         st.markdown(f'<div class="question-box">❓ {question}</div>', unsafe_allow_html=True)
         st.markdown(f'<div class="answer-box">✅ {answer}</div>', unsafe_allow_html=True)
+
+def display_notes(lines):
+    """Render notes-style file with headings and code blocks"""
+    in_code_block = False
+    code_buffer = []
+
+    for line in lines:
+        if line.strip().startswith(""):
+            in_code_block = True
+            code_buffer = []
+            continue
+        elif line.strip().startswith(""):
+            in_code_block = False
+            if code_buffer:
+                st.code("\n".join(code_buffer), language="python")
+            continue
+
+        if in_code_block:
+            code_buffer.append(line)
+            continue
+
+        # Headings
+        if any(keyword in line for keyword in ["Pattern", "SQL", "Questions", "DSA", "Interview"]):
+            st.subheader(line.strip())
+        else:
+            st.markdown(line.strip())
 
 # Main
 if uploaded_files:
@@ -70,37 +89,29 @@ if uploaded_files:
         content = file.read().decode("utf-8")
         lines = content.splitlines()
 
-        question, answer = None, None
-        rendered_any = False
+        # Detect if file has Q&A markers
+        has_qa = any("💬 **Question**" in line for line in lines)
 
-        for line in lines:
-            # Skip interviewer chatter (timestamps)
-            if line.strip().startswith("[") and "]" in line:
-                continue
-
-            if line.strip().startswith("💬 **Question**") or line.strip().startswith("💬 **Summarized question**"):
-                if question and answer:
-                    display_qa(question, answer if answer.strip() else "No answer recorded.")
-                    rendered_any = True
-                # Extract text after colon
-                question = line.split(":", 1)[-1].strip()
-                answer = ""
-            elif line.strip().startswith("⭐️ **Answer**"):
-                answer = line.split(":", 1)[-1].strip()
-            else:
-                if answer is not None:
-                    answer += "\n" + line.strip()
+        if has_qa:
+            # Q&A rendering
+            question, answer = None, None
+            for line in lines:
+                if line.strip().startswith("[") and "]" in line:
+                    continue
+                if line.strip().startswith("💬 **Question**") or line.strip().startswith("💬 **Summarized question**"):
+                    if question and answer:
+                        display_qa(question, answer if answer.strip() else "No answer recorded.")
+                    question = line.split(":", 1)[-1].strip()
+                    answer = ""
+                elif line.strip().startswith("⭐️ **Answer**"):
+                    answer = line.split(":", 1)[-1].strip()
                 else:
-                    # Render raw text/code if not inside Q&A
-                    render_block(line)
-                    rendered_any = True
-
-        if question:
-            display_qa(question, answer if answer.strip() else "No answer recorded.")
-            rendered_any = True
-
-        if not rendered_any:
-            st.info("No Q&A markers found, showing raw file content:")
-            st.text(content)
+                    if answer is not None:
+                        answer += "\n" + line.strip()
+            if question:
+                display_qa(question, answer if answer.strip() else "No answer recorded.")
+        else:
+            # Notes rendering
+            display_notes(lines)
 else:
-    st.info("Upload text files from the sidebar to view Q&A.")
+    st.info("Upload text files from the sidebar to view content.")
